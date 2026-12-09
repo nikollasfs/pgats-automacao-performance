@@ -1,0 +1,7 @@
+[
+  { "name": "Notebook Performance", "description": "Notebook usado na jornada de carga", "categoryId": 2, "price": 4599.90, "stock": 30, "searchTerm": "Notebook" },
+  { "name": "Monitor Performance", "description": "Monitor usado na jornada de carga", "categoryId": 1, "price": 1899.90, "stock": 25, "searchTerm": "Monitor" },
+  { "name": "Teclado Performance", "description": "Teclado usado na jornada de carga", "categoryId": 4, "price": 499.90, "stock": 40, "searchTerm": "Keyboard" },
+  { "name": "Headphone Performance", "description": "Headphone usado na jornada de carga", "categoryId": 8, "price": 799.90, "stock": 35, "searchTerm": "Headphone" },
+  { "name": "Livro Performance", "description": "Livro usado na jornada de carga", "categoryId": 5, "price": 99.90, "stock": 50, "searchTerm": "JavaScript" }
+]
