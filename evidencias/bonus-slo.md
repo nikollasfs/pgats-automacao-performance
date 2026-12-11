@@ -28,26 +28,34 @@ Os thresholds são intencionalmente rígidos. Um threshold falho neste teste com
 
 | Endpoint | Request válida | Carga padrão | Métrica/SLO | Resultado registrado |
 |---|---|---:|---|---|
-| `GET /products` | `/products?search=Notebook&limit=10` | 65 iterações/s | média até 400 ms | média de **786,76 ms**, p(95) de 819,83 ms; 1.951 requests. |
-| `GET /search/products` | `/search/products?q=Notebook&limit=10` | 65 iterações/s | média até 400 ms | média de **1.287,80 ms**, p(95) de 2.018,80 ms; 1.772 requests. |
-| `GET /orders` | `/orders` com `Authorization: Bearer <JWT válido>` | 40 iterações/s | erros até 1% | **16,49%** de falhas HTTP, em 1.201 requests totais. |
+| `GET /products` | `/products?search=Notebook&limit=10` | 65 iterações/s | média até 400 ms | média de **788,32 ms**, p(95) de 816,93 ms; 1.951 requests. |
+| `GET /search/products` | `/search/products?q=Notebook&limit=10` | 65 iterações/s | média até 400 ms | média de **1.284,80 ms**, p(95) de 2.009,50 ms; 1.778 requests. |
+| `GET /orders` | `/orders` com token do login | 40 iterações/s | erros até 1% | **186 respostas 503 em 1.200 iterações** (15,50%); 1.201 requests no total incluindo login. |
 
-Na busca, 179 iterações foram descartadas; a taxa observada foi de aproximadamente 55,23 iterações/s. Assim, a carga pretendida não foi integralmente atingida. Os valores são desta execução e podem variar em novas execuções.
+Na busca, 173 iterações foram descartadas; a taxa observada foi de aproximadamente 55,39 iterações/s. Assim, a carga pretendida não foi integralmente atingida. Valores das execuções de 11/12/2026; podem variar em novas execuções.
 
-## Limitação da evidência de falhas em pedidos
+## Comprovação de que as falhas em pedidos são erros da aplicação
 
-`tests/bonus.js` faz login no `setup()` quando `ENDPOINT=orders` e exige um token antes de iniciar a carga. O token é repassado a `GET /orders`. O dashboard registra falhas HTTP nessa execução, mas a taxa agregada não discrimina os códigos de resposta; ela, isoladamente, não comprova quantas foram 503 nem a causa individual de cada falha.
+`tests/bonus.js` faz login no `setup()` quando `ENDPOINT=orders`, verifica status 200 e presença do token e o repassa a `GET /orders`. A presença do token não prova, por si só, que todas as requests foram autenticadas.
+
+Cada resposta passa por três checks e as respostas 503 são contadas em uma métrica customizada:
 
 ```javascript
-export function setup() {
-  const response = login(environment.baseUrl, environment.adminEmail, environment.adminPassword);
-  // O teste valida status e token antes de retorná-lo.
-  return { token: response.json('token') };
-}
+const bonusOrders503 = new Counter('bonus_orders_503');
 
-const response = listOrders(environment.baseUrl, data.token);
-check(response, { 'bônus - GET /orders respondeu 200': (r) => r.status === 200 });
+check(response, {
+  'bônus - GET /orders respondeu 200': (r) => r.status === 200,
+  'bônus - GET /orders sem erro da aplicação (503)': (r) => r.status !== 503,
+  'bônus - GET /orders sem erro de autenticação (401)': (r) => r.status !== 401,
+});
+if (response.status === 503) bonusOrders503.add(1);
 ```
+
+Como ler o resumo do k6:
+
+- o contador registrou **186 respostas 503**; dividido pelas 1.200 iterações de pedidos, corresponde a **15,50%**;
+- o dashboard registra **15,487% de falhas HTTP** sobre 1.201 requests totais, incluindo o login; 186/1.201 é aproximadamente 15,487%;
+- o threshold `bonus_orders_503: count<1` falha com qualquer 503 e é mais rigoroso que o SLO de 1%; a contagem não esclarece, por si só, a causa interna das respostas.
 
 ## Evidências para entrega
 

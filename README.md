@@ -23,7 +23,7 @@ tests/
 
 ## Pré-requisitos
 
-- Git Bash;
+- Git Bash ou PowerShell (os comandos estão nas duas versões);
 - k6 instalado e disponível no `PATH`;
 - Node.js 18+ e npm somente para iniciar a API externa.
 
@@ -53,11 +53,9 @@ Mantenha esse terminal aberto. A API deve responder em `http://localhost:3000/st
 Em um segundo Git Bash, navegue até a raiz do repositório que você clonou e prepare a pasta dos relatórios:
 
 ```bash
-cd testes-de-performance-k6
+cd pgats-automacao-performance
 mkdir -p artifacts
 ```
-
-> Substitua `testes-de-performance-k6` pelo nome da pasta criada ao clonar o seu repositório.
 
 Se a API estiver em outra porta ou servidor, use `-e BASE_URL=...` nos comandos de teste.
 
@@ -68,12 +66,18 @@ O teste principal roda ao mesmo tempo:
 - uma jornada fechada de usuário, com ramp-up, ramp-down, cadastro único, login, token, produto e carrinho;
 - uma carga aberta de catálogo baseada em throughput.
 
-Execute:
+Git Bash:
 
 ```bash
 K6_WEB_DASHBOARD=true \
 K6_WEB_DASHBOARD_EXPORT=artifacts/dashboard-main.html \
 k6 run tests/ecommerce.js
+```
+
+PowerShell:
+
+```powershell
+$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="artifacts/dashboard-main.html"; k6 run tests/ecommerce.js
 ```
 
 Durante a execução, abra `http://127.0.0.1:5665` para acompanhar o Web Dashboard. Ao final, confirme o arquivo:
@@ -98,15 +102,25 @@ O bônus testa um endpoint por execução. Todos os cenários usam modelo aberto
 
 ### 4.1 Produtos - identificar latência
 
+Git Bash:
+
 ```bash
 K6_WEB_DASHBOARD=true \
 K6_WEB_DASHBOARD_EXPORT=artifacts/bonus-products.html \
 k6 run -e ENDPOINT=products tests/bonus.js
 ```
 
+PowerShell:
+
+```powershell
+$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="artifacts/bonus-products.html"; k6 run -e ENDPOINT=products tests/bonus.js
+```
+
 Request investigada: `GET /products?search=Notebook&limit=10`.
 
 ### 4.2 Busca - identificar latência
+
+Git Bash:
 
 ```bash
 K6_WEB_DASHBOARD=true \
@@ -114,9 +128,17 @@ K6_WEB_DASHBOARD_EXPORT=artifacts/bonus-search.html \
 k6 run -e ENDPOINT=search tests/bonus.js
 ```
 
+PowerShell:
+
+```powershell
+$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="artifacts/bonus-search.html"; k6 run -e ENDPOINT=search tests/bonus.js
+```
+
 Request investigada: `GET /search/products?q=Notebook&limit=10`.
 
 ### 4.3 Pedidos - identificar erros da aplicação
+
+Git Bash:
 
 ```bash
 K6_WEB_DASHBOARD=true \
@@ -124,7 +146,13 @@ K6_WEB_DASHBOARD_EXPORT=artifacts/bonus-orders.html \
 k6 run -e ENDPOINT=orders tests/bonus.js
 ```
 
-Antes da carga, o `setup()` faz login e reutiliza um JWT válido em `GET /orders`. O dashboard registra a taxa agregada de falhas HTTP; ele não apresenta a distribuição por código de resposta.
+PowerShell:
+
+```powershell
+$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="artifacts/bonus-orders.html"; k6 run -e ENDPOINT=orders tests/bonus.js
+```
+
+Antes da carga, o `setup()` faz login e reutiliza um JWT válido em `GET /orders`. Os checks separam respostas 503 (erro da aplicação) de 401 (erro de autenticação), e o contador `bonus_orders_503` mostra no resumo quantas falhas foram erro da aplicação.
 
 Quando uma métrica ultrapassa seu limite, o k6 informa que o threshold falhou e encerra com código de saída diferente de zero. Os resultados podem variar conforme o ambiente e a execução.
 
@@ -143,7 +171,8 @@ Variáveis usadas pelo código K6 devem ser passadas com `-e NOME=valor`.
 | `BASE_URL` | `http://localhost:3000` | URL da API alvo. |
 | `ADMIN_EMAIL` | `admin@ecommerce.local` | Login usado pelo `setup()`. |
 | `ADMIN_PASSWORD` | `123456` | Senha usada pelo `setup()`. |
-| `SLO_P95_MS` | `400` | Limite p(95) do teste principal, em ms. |
+| `SLO_AVG_MS` | `400` | Limite de duração média (SLO) do teste principal, em ms. |
+| `SLO_P95_MS` | `400` | Limite complementar de p(95) do teste principal, em ms. |
 | `SLO_ERROR_RATE` | `0.01` | Taxa máxima de falhas do teste principal. |
 | `CLOSED_TARGET_VUS` | `5` | Pico de VUs na jornada fechada. |
 | `OPEN_TARGET_RATE` | `5` | Pico de iterações/s no catálogo aberto. |
@@ -158,36 +187,106 @@ K6_WEB_DASHBOARD_EXPORT=artifacts/dashboard-main.html \
 k6 run -e CLOSED_TARGET_VUS=2 -e OPEN_TARGET_RATE=2 tests/ecommerce.js
 ```
 
-## Requisitos do trabalho e aplicação no código
+## Onde cada conceito foi aplicado
 
-| Conceito | Aplicação |
-|---|---|
-| Ramp-up e ramp-down | `ramping-vus` e `stages` em `tests/config/options.js`. |
-| Think time | `sleep(1)` entre ações de `closedUserJourney()` em `tests/ecommerce.js`. |
-| Checks | Valida cadastro, login, perfil, produto, carrinho, catálogo, busca e pedidos. |
-| Thresholds | Limites de duração, erros, checks e métricas customizadas em `tests/config/options.js`. |
-| Dados únicos | `tests/helpers/data.js` usa VU, iteração e timestamp em e-mail e produto. |
-| Reaproveitamento de dados | Token de login é usado nas rotas protegidas; id do produto é usado no carrinho. |
-| Variáveis de ambiente | `tests/config/environment.js` lê `__ENV`. |
-| SharedArray / data-driven | `tests/fixtures/products.json` é carregado em `SharedArray`. |
-| setup() | Autentica o administrador; no bônus de pedidos, disponibiliza JWT válido. |
-| Métricas customizadas | `Trend`, `Counter`, `Rate` e `Gauge` em `tests/metrics/commerce-metrics.js`. |
-| Modelo fechado | `closed-user-journey` com `ramping-vus`. |
-| Modelo aberto | Catálogo e bônus com executores arrival-rate. |
-| Modularização | Configuração, requests, massa, métricas e dados estão separados em `tests/`. |
+### 1. Ramp-up e ramp-down (stages)
+Arquivo `tests/config/options.js`, cenário `closed-user-journey` (executor `ramping-vus`). Os `stages` sobem de 0 até `CLOSED_TARGET_VUS` em 10s (ramp-up), mantêm a carga por 20s e descem até 0 em 10s (ramp-down):
+
+```js
+stages: [
+  { duration: '10s', target: environment.closedTargetVUs }, // ramp-up
+  { duration: '20s', target: environment.closedTargetVUs }, // carga constante
+  { duration: '10s', target: 0 },                           // ramp-down
+],
+```
+
+O cenário aberto `open-catalog-throughput` também usa `stages`, mas para subir e descer a taxa de iterações por segundo.
+
+### 2. Think time (sleep)
+Arquivo `tests/ecommerce.js`, função `closedUserJourney`. Há um `sleep(1)` após cada ação da jornada (cadastro, login, perfil, criação de produto e carrinho), simulando o tempo que um usuário real leva entre uma ação e outra. As funções do modelo aberto (`openCatalogThroughput` e `runBonus` em `tests/bonus.js`) não usam `sleep`, porque nesse modelo o ritmo é controlado pelo executor.
+
+### 3. Checks
+- `tests/ecommerce.js`: cada request é validada com `check`, conferindo o status e, quando faz sentido, o conteúdo da resposta. Exemplos: `'POST /auth/register retorna 201'`, `'POST /auth/login retorna token'` (status 200 e token presente), `'GET /auth/me retorna 200'` (confere se o e-mail é o do usuário cadastrado) e `'POST /products retorna 201'` (confere se o id é um inteiro).
+- `setup()` valida a autenticação do administrador e interrompe o teste se ela falhar.
+- `tests/bonus.js`: checks de status 200 e checks que separam erro 503 (aplicação) de erro 401 (autenticação).
+
+### 4. Thresholds
+Arquivo `tests/config/options.js`. O SLO do trabalho (duração média até 400 ms e no máximo 1% de erros) está aplicado:
+- às métricas padrão: `http_req_duration` (`avg<=400` e, como complemento, `p(95)<400`), `http_req_failed` e `checks`;
+- às métricas customizadas **de cada endpoint**: `endpoint_duration_ms{endpoint:<nome>}` com `avg<=400` e `business_request_failed{endpoint:<nome>}` com `rate<=0.01`, geradas em um laço sobre a lista `mainEndpoints`;
+- no bônus (`bonusOptions`): `http_req_duration{endpoint:products}` e `{endpoint:search}` com `avg<400`, `http_req_failed{endpoint:orders}` com `rate<0.01` e `bonus_orders_503` com `count<1`.
+
+Os limites do teste principal podem ser alterados pelas variáveis `SLO_AVG_MS`, `SLO_P95_MS` e `SLO_ERROR_RATE`; os limites do bônus são fixos em `bonusOptions`. O limite `count<1` é mais rigoroso do que o SLO de 1%: ele falha quando há qualquer resposta 503.
+
+### 5. Geração dinâmica de dados únicos
+Arquivo `tests/helpers/data.js`. As funções `createUniqueUser` e `createUniqueProduct` montam um identificador com o id do VU, o número da iteração e o timestamp, garantindo que o e-mail do usuário (que a API não aceita repetido) e o nome do produto nunca se repitam:
+
+```js
+const uniqueId = `${exec.vu.idInTest}-${exec.scenario.iterationInInstance}-${Date.now()}`;
+email: `cliente.performance.${uniqueId}@example.test`,
+```
+
+Essas funções são chamadas em `closedUserJourney` antes do `POST /auth/register` e do `POST /products`.
+
+### 6. Reaproveitamento de dados de outra request
+Arquivo `tests/ecommerce.js`:
+- em `closedUserJourney`, o `token` retornado pelo `POST /auth/login` do usuário recém-cadastrado é reaproveitado em `GET /auth/me`, `POST /products` e `POST /cart/items`;
+- ainda em `closedUserJourney`, o `id` retornado pelo `POST /products` é reaproveitado no `POST /cart/items`;
+- em `openCatalogThroughput`, o token do administrador gerado no `setup()` (`data.adminToken`) é reaproveitado no `GET /orders`;
+- em `tests/bonus.js`, o token gerado no `setup()` é reaproveitado em `GET /orders`.
+
+### 7. Variáveis de ambiente
+Arquivo `tests/config/environment.js`: todas as configurações são lidas de `__ENV` com valores padrão (`BASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SLO_AVG_MS`, `SLO_P95_MS`, `SLO_ERROR_RATE`, `CLOSED_TARGET_VUS`, `OPEN_TARGET_RATE`, `ENDPOINT` e `BONUS_RATE`). Elas são passadas na execução com `-e NOME=valor`, conforme a tabela da seção "Variáveis de ambiente do script".
+
+### 8. Massa de dados com SharedArray (Data Driven Test)
+Arquivo `tests/ecommerce.js`, lendo `tests/fixtures/products.json`:
+
+```js
+const products = new SharedArray('catalog test data', () => JSON.parse(open('./fixtures/products.json')));
+```
+
+A cada iteração, `pickRandom(products)` sorteia um registro. Na jornada fechada, os dados dele (nome, descrição, categoria, preço e estoque) são usados para criar o produto; no modelo aberto, o campo `searchTerm` é usado nas consultas de `GET /products` e `GET /search/products`.
+
+### 9. Função setup
+- `tests/ecommerce.js`: `setup()` autentica o administrador uma única vez, valida o login com `check`, interrompe o teste se falhar e retorna `{ baseUrl, adminToken }`. O `adminToken` é usado em `openCatalogThroughput` no `GET /orders`.
+- `tests/bonus.js`: `setup()` autentica o administrador quando `ENDPOINT=orders` e fornece o token usado em `GET /orders`.
+
+### 10. Métricas customizadas
+Arquivo `tests/metrics/commerce-metrics.js`, com os quatro tipos de métrica:
+- `Trend`: `endpoint_duration_ms` (duração de cada request, separada pela tag `endpoint`) e `catalog_duration_ms` (duração das consultas de catálogo);
+- `Rate`: `business_request_failed` (taxa de respostas fora do status esperado, também separada por endpoint);
+- `Counter`: `created_users` e `completed_journeys` (usuários criados e jornadas concluídas);
+- `Gauge`: `last_catalog_result_count` (quantidade de itens retornados na última consulta de catálogo).
+
+A função `recordResponse` alimenta essas métricas após cada request. Em `tests/bonus.js` há ainda o `Counter` `bonus_orders_503`, que conta os erros 503 da aplicação.
+
+### 11. Carga com modelo fechado (quantidade de VUs)
+Arquivo `tests/config/options.js`, cenário `closed-user-journey` com o executor `ramping-vus`, que executa a função `closedUserJourney`. A carga é definida pela quantidade de usuários virtuais (`CLOSED_TARGET_VUS`), e cada VU percorre a jornada completa: cadastro → login → perfil → criação de produto → carrinho.
+
+### 12. Carga com modelo aberto (throughput)
+- `tests/config/options.js`, cenário `open-catalog-throughput` com o executor `ramping-arrival-rate`, que executa `openCatalogThroughput`. A carga é definida em iterações por segundo (`OPEN_TARGET_RATE`, `timeUnit: '1s'`), independentemente do tempo de resposta. O k6 aloca de 5 (`preAllocatedVUs`) até 30 (`maxVUs`) VUs para manter a taxa.
+- `bonusOptions`, cenário `bonus-open-workload` com o executor `constant-arrival-rate`, com taxa fixa definida por `BONUS_RATE`.
+
+### 13. Modularização
+- `tests/config/`: variáveis de ambiente (`environment.js`) e cenários e thresholds (`options.js`);
+- `tests/helpers/requests/`: uma função por request, agrupadas por domínio (`auth.js`, `catalog.js`, `cart.js`, `orders.js`);
+- `tests/helpers/data.js`: geração de dados únicos e sorteio da massa;
+- `tests/metrics/`: métricas customizadas;
+- `tests/fixtures/`: massa de dados separada do código;
+- `tests/ecommerce.js` e `tests/bonus.js`: apenas importam esses módulos e definem os fluxos.
 
 ## Bônus e evidências
 
-Os artefatos documentam resultados de uma execução registrada em 8 de dezembro de 2026:
+Os artefatos documentam resultados das execuções registradas em 11 de dezembro de 2026:
 
 | Endpoint | Evidência registrada |
 |---|---|
-| `GET /products` | média de 786,76 ms, acima do SLO de 400 ms. |
-| `GET /search/products` | média de 1.287,80 ms, acima do SLO de 400 ms. |
-| `GET /orders` com JWT válido | 16,49% de falhas HTTP, acima do SLO de 1%. |
+| `GET /products` | média de 788,32 ms, acima do SLO de 400 ms. |
+| `GET /search/products` | média de 1.284,80 ms, acima do SLO de 400 ms. |
+| `GET /orders` com token do login | 186 respostas 503 em 1.200 iterações de pedidos (15,50%). |
 
-Na busca, 179 iterações foram descartadas e a taxa efetiva foi de aproximadamente 55,23 iterações/s, frente às 65 planejadas. Os resultados variam a cada execução. Consulte [as evidências](evidencias/bonus-slo.md) e o [PDF com capturas](output/pdf/evidencias-bonus-dashboard.pdf).
+Na busca, 173 iterações foram descartadas e a taxa efetiva foi de aproximadamente 55,39 iterações/s, frente às 65 planejadas. Os resultados variam a cada execução. Consulte [as evidências](evidencias/bonus-slo.md) e o [PDF com capturas](output/pdf/evidencias-bonus-dashboard.pdf).
 
-Os arquivos `artifacts/dashboard-main.html` e `artifacts/bonus-{products,search,orders}.html` são os dashboards gerados pelo k6. As imagens em `evidencias/prints/` são capturas desses dashboards, e `evidencias/relatorio-bonus.html` é o arquivo usado para compor o PDF; as imagens já estão incorporadas ao PDF. O arquivo `artifacts/dashboard-bonus.html` corresponde a uma execução anterior e não é a fonte dos números da tabela acima.
+Os arquivos `artifacts/dashboard-main.html` e `artifacts/bonus-{products,search,orders}.html` são os dashboards gerados pelo k6. As imagens em `evidencias/prints/` são capturas desses dashboards, e `evidencias/relatorio-bonus.html` é o arquivo usado para compor o PDF; as imagens já estão incorporadas ao PDF.
 
-O dashboard de pedidos apresenta a taxa agregada de falhas HTTP, sem detalhar os códigos ou comprovar a causa individual de cada falha. Os dois casos de latência, por sua vez, ultrapassaram o limite de média nessa execução.
+O contador `bonus_orders_503` evidencia respostas 503 no cenário de pedidos; a classificação de suas causas requer investigação adicional. Os dois casos de latência ultrapassaram o limite de média nessa execução.

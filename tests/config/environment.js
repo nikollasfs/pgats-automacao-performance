@@ -2,6 +2,7 @@ export const environment = {
   baseUrl: (__ENV.BASE_URL || 'http://localhost:3000').replace(/\/$/, ''),
   adminEmail: __ENV.ADMIN_EMAIL || 'admin@ecommerce.local',
   adminPassword: __ENV.ADMIN_PASSWORD || '123456',
+  sloAvgMs: Number(__ENV.SLO_AVG_MS || 400),
   sloP95Ms: Number(__ENV.SLO_P95_MS || 400),
   sloErrorRate: Number(__ENV.SLO_ERROR_RATE || 0.01),
   closedTargetVUs: Number(__ENV.CLOSED_TARGET_VUS || 5),
